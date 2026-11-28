@@ -2,6 +2,12 @@
 
 # 🎄 WLED 2D Mapper
 
+<p align="center">
+  <img src="images/tree1.gif" alt="2D Wave Effect on Mapped LED Tree" height="400">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="images/tree2.gif" alt="2D Plasma Effect on Mapped LED Tree" height="400">
+</p>
+
 **Camera-based 2D LED scanner for [WLED](https://kno.wled.ge/)**
 
 Map addressable LEDs wrapped around a Christmas tree, bush, or any irregular 3D surface into a clean 2D WLED `ledmap.json` matrix using your phone or webcam.
