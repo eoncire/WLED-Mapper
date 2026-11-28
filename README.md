@@ -43,6 +43,10 @@ npm start
   2. Open the `https://<YOUR-LAN-IP>:3443` link printed in your terminal (or click **Phone URL** in the app's top bar).
   3. Accept the local self-signed certificate warning once in Safari/Chrome to grant camera permissions.
 
+<p align="center">
+  <img src="images/scanner.png" alt="WLED 2D Mapper live scanning interface" width="800">
+</p>
+
 ---
 
 ## 🌟 Features
@@ -100,3 +104,7 @@ Run the test suite to verify matrix fitting and scanning utilities:
 ```bash
 npm test
 ```
+
+<p align="center">
+  <img src="images/scanner_mobile.png" alt="WLED 2D Mapper live scanning interface from mobile WebUI" width="800">
+</p>
