@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>WLED 2D Mapper</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top App Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">WLED 2D Mapper</h1>
+          <p class="brand-sub">Camera-to-2D Matrix Scanner</p>
+        </div>
+      </div>
+
+      <nav class="step-nav" aria-label="Workflow steps">
+        <button type="button" class="step-btn active" data-tab="devices">
+          <span class="step-num">1</span>
+          <span>Devices</span>
+        </button>
+        <button type="button" class="step-btn" data-tab="scan">
+          <span class="step-num">2</span>
+          <span>Scan</span>
+        </button>
+        <button type="button" class="step-btn" data-tab="review">
+          <span class="step-num">3</span>
+          <span>Review &amp; Map</span>
+          <span id="navUnfoundBadge" class="badge badge-warn" hidden>0</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <div id="activeDevicePill" class="device-pill empty" title="Active WLED device">
+          No device selected
+        </div>
+        <button type="button" id="btnOpenBackups" class="btn btn-secondary btn-sm" title="Backup settings, revert WLED to normal, or clear stuck ledmap">
+          Backups &amp; Revert
+        </button>
+        <button type="button" id="btnPhoneConnect" class="btn btn-ghost btn-sm" title="Phone HTTPS Camera URL">
+          Phone URL
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast Notifications -->
+    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+
+      <!-- ===================== VIEW 1: DEVICES ===================== -->
+      <section id="view-devices" class="view active" aria-label="WLED Devices">
+        <div class="devices-layout">
+          <!-- Working List -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Working List</h2>
+                <p class="muted">Select a WLED controller to inspect its segments and start scanning.</p>
+              </div>
+              <button type="button" id="btnRefreshWorking" class="btn btn-ghost btn-sm">Refresh</button>
+            </div>
+
+            <form id="manualAddForm" class="inline-form">
+              <input
+                type="text"
+                id="manualHostInput"
+                placeholder="Add by IP or hostname (e.g. 192.168.1.50 or wled.local)"
+                autocomplete="off"
+                required
+              >
+              <button type="submit" class="btn btn-primary">Add Device</button>
+            </form>
+
+            <div id="workingDevicesList" class="device-list">
+              <div class="empty-state">No WLED devices in your working list yet. Discover devices on your network or add an IP above.</div>
+            </div>
+          </div>
+
+          <!-- Network Discovery -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Discover on Network</h2>
+                <p class="muted">Finds WLED controllers via mDNS (<code>_wled._tcp</code>) or a fast LAN subnet sweep.</p>
+              </div>
+              <div class="btn-group">
+                <button type="button" id="btnDiscoverMdns" class="btn btn-primary btn-sm">Scan Network</button>
+                <button type="button" id="btnDiscoverSubnet" class="btn btn-secondary btn-sm" title="Probes all IPs on your /24 subnet if mDNS is blocked">Deep LAN Sweep</button>
+              </div>
+            </div>
+
+            <div id="discoveryStatus" class="status-note" hidden></div>
+
+            <div id="discoveredDevicesList" class="device-list">
+              <div class="empty-state">Click <strong>Scan Network</strong> to discover WLED controllers on your Wi-Fi.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Saved Scans -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Saved Scan Sessions</h2>
+              <p class="muted">Reload a previous scan to adjust the 2D grid, verify unfound LEDs, or re-upload <code>ledmap.json</code>.</p>
+            </div>
+          </div>
+          <div id="savedScansList" class="saved-scans-list">
+            <div class="empty-state">No saved scans yet. Complete a scan and click Save to keep it here.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== VIEW 2: SCAN ===================== -->
+      <section id="view-scan" class="view" aria-label="Camera LED Scanner">
+        <div class="scan-layout">
+          <!-- Left: Camera Viewport + Live Progress -->
+          <div class="scan-stage-col">
+            <div class="card camera-card">
+              <!-- Remote Camera Link Banner (shows when sharing from phone OR when a remote phone camera is online) -->
+              <div id="remoteCameraBar" class="remote-bar" hidden>
+                <div class="remote-bar-info">
+                  <span id="remoteBarDot" class="live-dot" aria-hidden="true"></span>
+                  <span id="remoteBarText">Remote camera detected</span>
+                </div>
+                <div class="btn-group">
+                  <button type="button" id="btnUseRemoteCamera" class="btn btn-primary btn-xs" hidden>Use Remote Camera</button>
+                  <button type="button" id="btnDisconnectRemote" class="btn btn-ghost btn-xs" hidden>Disconnect</button>
+                </div>
+              </div>
+
+              <div class="camera-toolbar">
+                <div class="btn-group wrap">
+                  <button type="button" id="btnToggleCamera" class="btn btn-primary btn-sm">Start Camera</button>
+                  <button type="button" id="btnShareRemoteCamera" class="btn btn-secondary btn-sm" title="Share this phone/device camera so you can control scanning from a desktop">Share Remote</button>
+                  <select id="cameraSelect" aria-label="Select camera" class="select-sm">
+                    <option value="">Default (Rear Camera)</option>
+                  </select>
+                </div>
+                <div class="btn-group">
+                  <button type="button" id="btnLockCamera" class="btn btn-ghost btn-sm" title="Lock exposure and focus where supported">Lock Exp</button>
+                  <button type="button" id="btnToggleRoi" class="btn btn-ghost btn-sm" title="Drag on camera preview to restrict scan area">Set ROI</button>
+                  <button type="button" id="btnClearRoi" class="btn btn-ghost btn-sm" hidden>Clear ROI</button>
+                </div>
+              </div>
+
+              <div id="cameraContainer" class="camera-viewport">
+                <video id="cameraVideo" autoplay playsinline muted></video>
+                <img id="remoteCameraFeed" alt="Remote camera live feed" hidden>
+                <canvas id="cameraOverlay"></canvas>
+
+                <div id="cameraPlaceholder" class="camera-placeholder">
+                  <div class="placeholder-inner">
+                    <p class="placeholder-title">Camera Preview</p>
+                    <p class="muted">Mount your phone in a fixed spot and tap <strong>Share Remote</strong> to control it from your laptop — or click <strong>Start Camera</strong> to scan locally.</p>
+                    <div id="placeholderRemoteAction" style="margin-top:0.75rem;" hidden>
+                      <button type="button" id="btnPlaceholderConnectRemote" class="btn btn-success btn-sm">Connect to Remote Phone Camera</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="hud-top">
+                  <span id="scanStateBadge" class="hud-pill">IDLE</span>
+                  <span id="liveMetricPill" class="hud-pill hud-mono" hidden>Peak Δ: 0</span>
+                </div>
+              </div>
+
+              <!-- Live Progress & Action Bar -->
+              <div class="scan-progress-panel">
+                <div class="progress-header">
+                  <span id="progressLabel" class="progress-title">Ready to scan</span>
+                  <span id="progressPercent" class="mono">0%</span>
+                </div>
+                <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBarTrack">
+                  <div id="progressBarFill" class="progress-fill" style="width: 0%"></div>
+                </div>
+
+                <div class="live-stats-grid">
+                  <div class="stat-box">
+                    <span class="stat-label">Scanning LED</span>
+                    <strong id="statCurrentLed" class="mono">—</strong>
+                  </div>
+                  <div class="stat-box stat-ok">
+                    <span class="stat-label">Found</span>
+                    <strong id="statFoundCount" class="mono">0</strong>
+                  </div>
+                  <div class="stat-box stat-warn">
+                    <span class="stat-label">Not Found</span>
+                    <strong id="statUnfoundCount" class="mono">0</strong>
+                  </div>
+                  <div class="stat-box">
+                    <span class="stat-label">ETA</span>
+                    <strong id="statEta" class="mono">—</strong>
+                  </div>
+                </div>
+
+                <div id="rescanBanner" class="rescan-banner" hidden>
+                  <span>Re-scan mode: targeting <strong id="rescanCountLabel">0</strong> unfound LEDs only.</span>
+                  <button type="button" id="btnCancelRescanMode" class="btn btn-ghost btn-xs">Switch to Full Scan</button>
+                </div>
+
+                <div class="scan-actions">
+                  <button type="button" id="btnStartScan" class="btn btn-success btn-lg">Start Scan</button>
+                  <button type="button" id="btnPauseScan" class="btn btn-secondary" hidden>Pause</button>
+                  <button type="button" id="btnStopScan" class="btn btn-danger" hidden>Stop &amp; Restore</button>
+                  <button type="button" id="btnGoToReview" class="btn btn-primary" hidden>Review &amp; Build Map →</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Device Segment Info, Calibration & Settings -->
+          <div class="scan-controls-col">
+            <!-- Selected WLED Device & Segment -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>WLED Target &amp; Segment</h3>
+                  <p id="scanDeviceSubtitle" class="muted">No device selected</p>
+                </div>
+                <button type="button" id="btnReloadWledStatus" class="btn btn-ghost btn-xs">Refresh</button>
+              </div>
+
+              <div id="scanNoDeviceWarning" class="alert alert-warn">
+                Select a WLED device from the <strong>Devices</strong> tab first.
+              </div>
+
+              <div id="scanSegmentSection" hidden>
+                <div class="info-row">
+                  <span>Controller Output &amp; Mode:</span>
+                  <strong id="wledTotalLedsLabel" class="mono">0 LEDs · 1D Strip</strong>
+                </div>
+
+                <label class="field">
+                  <span class="field-label">Scan Scope (Segment / Output)</span>
+                  <select id="segmentSelect"></select>
+                </label>
+
+                <div class="info-row">
+                  <span>LEDs in Selected Scope:</span>
+                  <strong id="scopeLedCountLabel" class="mono">0 LEDs</strong>
+                </div>
+
+                <div id="stuckLedmapWarning" class="alert alert-warn" hidden>
+                  <div id="stuckLedmapText" class="small"></div>
+                  <div class="btn-group wrap" style="margin-top:0.5rem;">
+                    <button type="button" id="btnScanReset1d" class="btn btn-danger btn-xs">Clear Map &amp; Reset to 1D</button>
+                    <button type="button" id="btnScanOpenBackups" class="btn btn-ghost btn-xs">Open Backups</button>
+                  </div>
+                </div>
+                <div id="existingLedmapNotice" class="alert alert-info" hidden></div>
+              </div>
+            </div>
+
+            <!-- Aim & Calibration -->
+            <div class="card">
+              <h3>1. Aim &amp; Calibrate</h3>
+              <p class="muted small">Dim room lights if possible. Test one visible LED to confirm the green detection marker locks on cleanly.</p>
+
+              <div class="btn-group wrap">
+                <button type="button" id="btnAimAllOn" class="btn btn-secondary btn-sm">All LEDs On (Aim)</button>
+                <button type="button" id="btnAimAllOff" class="btn btn-ghost btn-sm">All Off</button>
+                <button type="button" id="btnAimRestore" class="btn btn-ghost btn-sm">Restore</button>
+              </div>
+
+              <div class="calib-row">
+                <label class="field-inline">
+                  <span>Test LED #</span>
+                  <input type="number" id="testLedIndex" min="0" value="0" class="input-xs mono">
+                </label>
+                <button type="button" id="btnTestDetect" class="btn btn-primary btn-sm">Test Detect</button>
+              </div>
+              <div id="testDetectResult" class="calib-result muted small">Not tested yet.</div>
+            </div>
+
+            <!-- Scan Settings -->
+            <div class="card">
+              <h3>2. Scan Settings</h3>
+
+              <label class="field">
+                <div class="field-top">
+                  <span class="field-label">Detection Threshold (Δ)</span>
+                  <span id="thresholdVal" class="mono">35</span>
+                </div>
+                <input type="range" id="thresholdSlider" min="8" max="140" step="1" value="35">
+                <span class="hint">Lower catches dimmer LEDs; raise if ambient flicker causes false positives.</span>
+              </label>
+
+              <label class="field">
+                <div class="field-top">
+                  <span class="field-label">Settle Delay (ms)</span>
+                  <span id="settleVal" class="mono">200 ms</span>
+                </div>
+                <input type="range" id="settleSlider" min="60" max="800" step="10" value="200">
+                <span class="hint">Wait time after lighting each LED so camera exposure &amp; Wi-Fi settle.</span>
+              </label>
+
+              <label class="field">
+                <div class="field-top">
+                  <span class="field-label">Scan Brightness</span>
+                  <span id="brightnessVal" class="mono">220</span>
+                </div>
+                <input type="range" id="brightnessSlider" min="30" max="255" step="5" value="220">
+              </label>
+
+              <div class="two-col-fields">
+                <label class="field">
+                  <span class="field-label">Protocol</span>
+                  <select id="protocolSelect">
+                    <option value="http" selected>HTTP JSON (Reliable)</option>
+                    <option value="ddp">DDP UDP 4048 (Fast)</option>
+                  </select>
+                </label>
+
+                <label class="field">
+                  <span class="field-label">LED Test Color</span>
+                  <select id="ledColorSelect">
+                    <option value="255,255,255" selected>White</option>
+                    <option value="0,255,0">Green</option>
+                    <option value="255,40,40">Red</option>
+                    <option value="40,140,255">Blue</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="periodicDarkCheckbox" checked>
+                <span>Refresh dark baseline every 30 LEDs (prevents ambient drift)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== VIEW 3: REVIEW & MAP ===================== -->
+      <section id="view-review" class="view" aria-label="Review and 2D Matrix Export">
+        <div id="reviewEmptyState" class="card empty-hero">
+          <h2>No Scan Data Yet</h2>
+          <p class="muted">Run a scan in the <strong>Scan</strong> tab (or load a saved scan from <strong>Devices</strong>) to review unfound LEDs and build your WLED <code>ledmap.json</code>.</p>
+          <button type="button" id="btnJumpToScan" class="btn btn-primary">Go to Scan</button>
+        </div>
+
+        <div id="reviewWorkspace" hidden>
+          <!-- Summary Strip -->
+          <div class="card review-summary-bar">
+            <div class="summary-metrics">
+              <div class="metric-chip">
+                <span class="muted">Total Scanned</span>
+                <strong id="revTotalScanned" class="mono">0</strong>
+              </div>
+              <div class="metric-chip ok">
+                <span class="muted">Visible / Mapped</span>
+                <strong id="revFoundCount" class="mono">0</strong>
+              </div>
+              <div class="metric-chip warn">
+                <span class="muted">Not Found (Omitted)</span>
+                <strong id="revUnfoundCount" class="mono">0</strong>
+              </div>
+              <div class="metric-chip">
+                <span class="muted">Visibility</span>
+                <strong id="revCoveragePct" class="mono">0%</strong>
+              </div>
+            </div>
+
+            <div class="btn-group wrap">
+              <button type="button" id="btnSaveScan" class="btn btn-secondary btn-sm">Save Session</button>
+              <button type="button" id="btnReviewBackups" class="btn btn-secondary btn-sm">Backups &amp; Revert</button>
+              <button type="button" id="btnReviewRestore" class="btn btn-ghost btn-sm">Restore State</button>
+            </div>
+          </div>
+
+          <div class="review-layout">
+            <!-- Left: Unfound & Found Verification -->
+            <div class="review-left-col">
+              <!-- Unfound LEDs Card -->
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Not Found / Hidden LEDs (<span id="unfoundHeaderCount">0</span>)</h3>
+                    <p class="muted small">Excluded from <code>ledmap.json</code>. Tap any LED to illuminate it on WLED and verify it isn't visible from the front.</p>
+                  </div>
+                </div>
+
+                <div class="verify-toolbar">
+                  <button type="button" id="btnLightAllUnfound" class="btn btn-danger btn-sm">Light All Unfound</button>
+                  <button type="button" id="btnLightCompare" class="btn btn-secondary btn-sm" title="Found LEDs Green, Unfound LEDs Red">Found vs Unfound</button>
+                  <button type="button" id="btnLightOff" class="btn btn-ghost btn-sm">All Off</button>
+                  <button type="button" id="btnRescanUnfound" class="btn btn-primary btn-sm">Re-scan Unfound Only</button>
+                </div>
+
+                <div class="stepper-bar" id="unfoundStepperBar">
+                  <div class="btn-group">
+                    <button type="button" id="btnPrevUnfound" class="btn btn-ghost btn-xs">◀ Prev</button>
+                    <button type="button" id="btnNextUnfound" class="btn btn-ghost btn-xs">Next ▶</button>
+                  </div>
+                  <span id="activeUnfoundLabel" class="mono small muted">Click an LED below to illuminate it</span>
+                  <label class="checkbox-row compact">
+                    <input type="checkbox" id="blinkSelectedCheckbox" checked>
+                    <span>Blink</span>
+                  </label>
+                </div>
+
+                <div id="unfoundLedGrid" class="led-chip-grid"></div>
+              </div>
+
+              <!-- Found LEDs Card -->
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>Found / Mapped LEDs (<span id="foundHeaderCount">0</span>)</h3>
+                    <p class="muted small">Tap to highlight &amp; illuminate on WLED. Remove any false reflection to exclude it from the map.</p>
+                  </div>
+                  <select id="foundSortSelect" class="select-xs" aria-label="Sort found LEDs">
+                    <option value="index">Sort: Index</option>
+                    <option value="delta-asc">Lowest Confidence First</option>
+                    <option value="delta-desc">Highest Confidence First</option>
+                  </select>
+                </div>
+                <div id="foundLedList" class="found-led-list"></div>
+              </div>
+            </div>
+
+            <!-- Right: 2D Matrix Preview & Export / Upload -->
+            <div class="review-right-col">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h3>2D Matrix Preview</h3>
+                    <p id="matrixHoverInfo" class="muted small">Hover or tap any mapped cell to inspect &amp; illuminate that LED.</p>
+                  </div>
+                  <div class="seg-toggle" role="group" aria-label="Preview mode">
+                    <button type="button" id="btnShowMatrix" class="seg-btn active">2D Grid</button>
+                    <button type="button" id="btnShowSnapshot" class="seg-btn">Camera View</button>
+                  </div>
+                </div>
+
+                <div class="preview-stage">
+                  <canvas id="matrixCanvas"></canvas>
+                  <canvas id="snapshotCanvas" hidden></canvas>
+                </div>
+
+                <div class="matrix-stats-bar">
+                  <span id="matrixStatsText" class="mono small">16 × 24 = 384 cells</span>
+                  <span id="matrixCollisionBadge" class="badge badge-ok">0 collisions</span>
+                </div>
+
+                <!-- Grid Configuration -->
+                <div class="grid-config">
+                  <label class="field">
+                    <span class="field-label">Map Name (<code>"n"</code>)</span>
+                    <input type="text" id="mapNameInput" value="Christmas Tree 2D" maxlength="40">
+                  </label>
+
+                  <div class="grid-dim-row">
+                    <label class="field">
+                      <span class="field-label">Width (Cols)</span>
+                      <input type="number" id="gridWidthInput" min="1" max="128" value="16" class="mono">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Height (Rows)</span>
+                      <input type="number" id="gridHeightInput" min="1" max="128" value="24" class="mono">
+                    </label>
+                    <button type="button" id="btnAutoFitGrid" class="btn btn-secondary btn-sm align-end">Auto-Fit</button>
+                  </div>
+
+                  <div class="checkbox-group">
+                    <label class="checkbox-row">
+                      <input type="checkbox" id="preserveAspectCheckbox" checked>
+                      <span>Preserve aspect ratio</span>
+                    </label>
+                    <label class="checkbox-row">
+                      <input type="checkbox" id="flipXCheckbox">
+                      <span>Flip X (Mirror)</span>
+                    </label>
+                    <label class="checkbox-row">
+                      <input type="checkbox" id="flipYCheckbox">
+                      <span>Flip Y</span>
+                    </label>
+                  </div>
+
+                  <div id="gridOverflowWarning" class="alert alert-danger" hidden></div>
+                </div>
+
+                <!-- Live 2D Wave Test -->
+                <div class="test-2d-bar">
+                  <button type="button" id="btnTest2dWave" class="btn btn-secondary btn-sm">Run 2D Wave Test on WLED</button>
+                  <span class="muted small">Sweeps a live rainbow wave horizontally &amp; vertically across your mapped LEDs.</span>
+                </div>
+              </div>
+
+              <!-- Export & Direct WLED Upload -->
+              <div class="card">
+                <h3>Deploy to WLED (One-Click)</h3>
+                <p class="muted small">Automatically backs up your original WLED settings, uploads <code>ledmap.json</code>, configures the 2D matrix dimensions, and reboots WLED to apply.</p>
+
+                <div class="upload-row">
+                  <label class="field">
+                    <span class="field-label">Target Filename on WLED</span>
+                    <select id="uploadFilenameSelect">
+                      <option value="ledmap.json">ledmap.json (Default / Slot 0)</option>
+                      <option value="ledmap1.json">ledmap1.json (Slot 1)</option>
+                      <option value="ledmap2.json">ledmap2.json (Slot 2)</option>
+                      <option value="ledmap3.json">ledmap3.json (Slot 3)</option>
+                      <option value="ledmap4.json">ledmap4.json (Slot 4)</option>
+                      <option value="ledmap5.json">ledmap5.json (Slot 5)</option>
+                      <option value="ledmap6.json">ledmap6.json (Slot 6)</option>
+                      <option value="ledmap7.json">ledmap7.json (Slot 7)</option>
+                      <option value="ledmap8.json">ledmap8.json (Slot 8)</option>
+                      <option value="ledmap9.json">ledmap9.json (Slot 9)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="deploy-options">
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="configure2dCheckbox" checked>
+                    <span>Auto-configure WLED 2D Matrix to <strong id="hintDimensions">16 × 24</strong></span>
+                  </label>
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="rebootAfterUploadCheckbox" checked>
+                    <span>Reboot WLED after upload &amp; unfreeze segment to apply immediately</span>
+                  </label>
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="activateAfterUploadCheckbox" checked>
+                    <span>Activate this ledmap slot after reboot</span>
+                  </label>
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="autoBackupBeforeUploadCheckbox" checked>
+                    <span>Auto-save Original WLED backup to <code>data/backups/</code> first (if none exists)</span>
+                  </label>
+                </div>
+
+                <div id="deployStatusBox" class="status-note" hidden></div>
+
+                <div class="btn-group wrap export-actions">
+                  <button type="button" id="btnUploadWled" class="btn btn-success">Upload &amp; Configure WLED</button>
+                  <button type="button" id="btnDownloadJson" class="btn btn-primary">Download JSON</button>
+                  <button type="button" id="btnInspectJson" class="btn btn-ghost">Inspect JSON</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Native Modal Dialog: Phone HTTPS Access Info -->
+  <dialog id="phoneDialog" class="modal-dialog" aria-labelledby="phoneDialogTitle" closedby="any">
+    <div class="dialog-header">
+      <h1 id="phoneDialogTitle">Use Your Phone Camera</h1>
+      <form method="dialog">
+        <button class="btn btn-ghost btn-xs" value="close" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <p class="muted">
+        Mobile browsers require <strong>HTTPS</strong> to access the rear camera. Open one of these URLs on your phone while connected to the same Wi-Fi network:
+      </p>
+      <div id="phoneUrlList" class="url-list">Loading server addresses…</div>
+      <div class="alert alert-info small">
+        <strong>First time on your phone:</strong> Your browser will show a local certificate warning (because the HTTPS cert is self-signed on your computer). Tap <em>Advanced → Proceed</em> once, then camera access works smoothly!
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <form method="dialog">
+        <button class="btn btn-primary" value="ok" autofocus>Done</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Raw ledmap.json Inspector -->
+  <dialog id="jsonDialog" class="modal-dialog modal-wide" aria-labelledby="jsonDialogTitle" closedby="any">
+    <div class="dialog-header">
+      <h1 id="jsonDialogTitle">Generated WLED ledmap.json</h1>
+      <form method="dialog">
+        <button class="btn btn-ghost btn-xs" value="close" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <div class="json-meta-row">
+        <span id="jsonStatsSummary" class="mono small muted"></span>
+        <button type="button" id="btnCopyJson" class="btn btn-secondary btn-xs">Copy JSON</button>
+      </div>
+      <pre id="rawJsonOutput" class="json-pre"></pre>
+    </div>
+    <div class="dialog-footer">
+      <form method="dialog">
+        <button class="btn btn-primary" value="ok" autofocus>Close</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: WLED Backups & Revert to Normal -->
+  <dialog id="backupDialog" class="modal-dialog modal-wide" aria-labelledby="backupDialogTitle" closedby="any">
+    <div class="dialog-header">
+      <h1 id="backupDialogTitle">WLED Backups &amp; Revert to Normal</h1>
+      <form method="dialog">
+        <button class="btn btn-ghost btn-xs" value="close" aria-label="Close">✕</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <div id="backupNoDeviceAlert" class="alert alert-warn" hidden>
+        Select a WLED device from the <strong>Devices</strong> tab first to manage its backups or reset it to 1D.
+      </div>
+
+      <div id="backupManagerContent">
+        <div class="backup-status-card">
+          <div>
+            <strong id="backupDeviceName">Device</strong>
+            <div id="backupDeviceDetail" class="mono small muted"></div>
+          </div>
+          <button type="button" id="btnBackupRefreshDevice" class="btn btn-ghost btn-xs">Refresh</button>
+        </div>
+
+        <!-- Quick Unstick / Reset to 1D -->
+        <div class="backup-section">
+          <h3>Quick Reset to Normal (1D Strip)</h3>
+          <p class="muted small">
+            Deletes <code>ledmap*.json</code> from WLED, switches 2D Configuration back to <strong>1D Strip</strong>, reboots WLED, and unfreezes all LEDs so every physical LED lights up again for normal use or re-scanning.
+          </p>
+          <div class="btn-group wrap" style="margin-top:0.55rem;">
+            <button type="button" id="btnResetTo1d" class="btn btn-danger btn-sm">Clear LED Map &amp; Reset to 1D</button>
+          </div>
+        </div>
+
+        <!-- Saved Backups on Disk -->
+        <div class="backup-section">
+          <div class="card-header" style="margin-bottom:0.5rem;">
+            <div>
+              <h3>Saved Settings Backups (<code>data/backups/</code>)</h3>
+              <p class="muted small">Stored right inside this project folder. Restoring never overwrites your Wi-Fi password.</p>
+            </div>
+          </div>
+
+          <form id="createBackupForm" class="inline-form" style="margin-bottom:0.65rem;">
+            <input type="text" id="backupLabelInput" placeholder="Optional label (e.g. Before Christmas 2026)">
+            <button type="submit" id="btnCreateBackup" class="btn btn-primary btn-sm">Backup Now</button>
+          </form>
+
+          <label class="checkbox-row" style="margin-bottom:0.6rem;">
+            <input type="checkbox" id="restorePresetsCheckbox">
+            <span>Also restore backed-up <code>presets.json</code> when reverting</span>
+          </label>
+
+          <div id="backupActionStatus" class="status-note" hidden></div>
+
+          <div id="backupList" class="device-list">
+            <div class="empty-state">No backups saved for this device yet.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <form method="dialog">
+        <button class="btn btn-primary" value="ok" autofocus>Done</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
