@@ -6,6 +6,10 @@
 
 Map addressable LEDs wrapped around a Christmas tree, bush, or any irregular 3D surface into a clean 2D WLED `ledmap.json` matrix using your phone or webcam.
 
+<p align="center">
+  <img src="/images/main.png" alt="WLED 2D Mapper live scanning interface" width="800">
+</p>
+
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![WLED](https://img.shields.io/badge/WLED-0.14%2B-FF6600?style=flat-square)](https://kno.wled.ge/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
