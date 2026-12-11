@@ -1,0 +1,19 @@
+services:
+  wled-mapper:
+    build: .
+    image: wled-mapper:latest
+    container_name: wled-mapper
+    ports:
+      - "3000:3000"
+      - "3443:3443"
+    volumes:
+      - wled-mapper-data:/app/data
+      - wled-mapper-certs:/app/.certs
+    environment:
+      PORT: "3000"
+      HTTPS_PORT: "3443"
+    restart: unless-stopped
+
+volumes:
+  wled-mapper-data:
+  wled-mapper-certs:

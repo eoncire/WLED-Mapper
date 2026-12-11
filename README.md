@@ -34,15 +34,30 @@ Wrapping LED strings around irregular objects makes standard 2D matrix effects l
 
 ## 🚀 Quick Start
 
-### 1. Install & Run
+### Option A: Docker (recommended)
 ```bash
-git clone https://github.com/eoncire/wled-mapper.git
-cd wled-mapper
+git clone https://github.com/eoncire/WLED-Mapper.git
+cd WLED-Mapper
+docker compose up -d --build
+```
+
+Then open `http://localhost:3000`. Device list, scan sessions, backups, and TLS certs persist in Docker volumes.
+
+**Discovery tip:** Bridge networking (default) works on Docker Desktop (Windows/macOS). If mDNS or deep LAN scan misses controllers, add them by IP, or on Linux use host networking:
+
+```bash
+docker compose -f docker-compose.host.yml up -d --build
+```
+
+### Option B: Node.js
+```bash
+git clone https://github.com/eoncire/WLED-Mapper.git
+cd WLED-Mapper
 npm install
 npm start
 ```
 
-### 2. Open the Scanner
+### Open the Scanner
 * **💻 On your PC / Laptop:** Navigate to `http://localhost:3000`
 * **📱 On your Phone / Tablet (Recommended):** 
   1. Ensure your phone is on the **same Wi-Fi network**.
