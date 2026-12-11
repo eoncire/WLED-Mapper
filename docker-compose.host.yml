@@ -1,0 +1,22 @@
+# Linux-only: host networking so mDNS and /24 LAN sweeps see the host LAN.
+# Do not combine with docker-compose.yml — use this file alone.
+#
+# Usage:
+#   docker compose -f docker-compose.host.yml up -d --build
+services:
+  wled-mapper:
+    build: .
+    image: wled-mapper:latest
+    container_name: wled-mapper
+    network_mode: host
+    volumes:
+      - wled-mapper-data:/app/data
+      - wled-mapper-certs:/app/.certs
+    environment:
+      PORT: "3000"
+      HTTPS_PORT: "3443"
+    restart: unless-stopped
+
+volumes:
+  wled-mapper-data:
+  wled-mapper-certs:
