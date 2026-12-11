@@ -36,7 +36,7 @@ Wrapping LED strings around irregular objects makes standard 2D matrix effects l
 
 ### Option A: Docker (recommended)
 ```bash
-git clone https://github.com/mon5termatt/WLED-Mapper.git
+git clone https://github.com/eoncire/WLED-Mapper.git
 cd WLED-Mapper
 docker compose up -d --build
 ```
@@ -51,7 +51,7 @@ docker compose -f docker-compose.host.yml up -d --build
 
 ### Option B: Node.js
 ```bash
-git clone https://github.com/mon5termatt/WLED-Mapper.git
+git clone https://github.com/eoncire/WLED-Mapper.git
 cd WLED-Mapper
 npm install
 npm start
